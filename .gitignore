@@ -1,0 +1,50 @@
+
+# Python virtual environments
+.venv/
+.venv-*/
+venv/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Frontend
+node_modules/
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# AI model weights
+weights/
+*.pt
+*.pth
+*.onnx
+*.pdparams
+
+# Local datasets and samples
+datasets/
+samples/
+
+# Generated files
+*.log
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+.vscode/
