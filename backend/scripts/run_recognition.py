@@ -1,4 +1,3 @@
-
 import argparse
 import json
 
@@ -9,7 +8,12 @@ from statistics import mean
 from time import perf_counter
 from dataclasses import asdict
 
-import cv2
+from app.services.recognition_runner import RecognitionRunner
+
+from app.schemas.recognition_runner import (
+    RunnerFrame,
+    RunnerStatus
+)
 
 import httpx
 
@@ -124,6 +128,10 @@ def main():
         scheduler=scheduler
     )
 
+    runner = RecognitionRunner(
+        pipeline=pipeline
+    )
+
     # Initialize Recognition Event Service
 
     direction = CameraDirection(args.direction)
@@ -154,22 +162,9 @@ def main():
         perf_counter() - initialization_start
     ) * 1000
 
-    cap = cv2.VideoCapture(str(video_path))
-
-    if not cap.isOpened():
-
-        cap.release()
-
-        raise RuntimeError(
-            f"Unable to open video: {video_path}"
-        )
-
-    source_fps = cap.get(cv2.CAP_PROP_FPS)
-
     print(f"Video: {video_path.name}")
     print(f"Tracking device: {tracker.device}")
     print(f"OCR device: {ocr.device}")
-    print(f"Source FPS: {source_fps:.2f}")
     print(f"Frame interval: {config.frame_interval}")
     print(f"Initialization: {initialization_ms:.2f} ms")
 
@@ -201,172 +196,173 @@ def main():
 
     records = []
 
-    stop_reason = "end_of_video"
+    def on_frame(output: RunnerFrame):
 
-    run_start = perf_counter()
+        nonlocal total_observations
+        nonlocal ocr_calls
+        nonlocal published_events
+        nonlocal failed_events
+
+        result = output.recognition
+
+        frame_times.append(result.total_ms)
+
+        tracking_times.append(
+            result.tracking_ms
+        )
+
+        ocr_times.append(result.ocr_ms)
+
+        validation_times.append(
+            result.validation_ms
+        )
+
+        total_observations += result.total
+
+        ocr_calls += len(result.recognized)
+
+        # Collect OCR observations
+
+        for item in result.observations:
+
+            if not item.ocr_executed:
+
+                skip_reasons[
+                    item.decision.reason.value
+                ] += 1
+
+                continue
+
+            recognition = item.recognition
+
+            status = recognition.status.value
+
+            statuses[status] += 1
+
+            if recognition.plate_key:
+
+                unique_plate_keys.add(
+                    recognition.plate_key
+                )
+
+            records.append({
+                "frame": item.frame_number,
+                "track_id": item.track_id,
+                "plate": recognition.plate,
+                "province": recognition.province,
+                "plate_key": recognition.plate_key,
+                "plate_valid": recognition.plate_valid,
+                "plate_confidence": (
+                    recognition.plate_confidence
+                ),
+                "province_confidence": (
+                    recognition.province_confidence
+                ),
+                "detection_confidence": (
+                    item.track.confidence
+                ),
+                "sharpness": item.track.sharpness,
+                "status": status,
+                "reason": recognition.reason,
+                "processing_ms": item.processing_ms,
+                "consensus_status": (
+                    item.consensus.status.value
+                    if item.consensus is not None
+                    else None
+                ),
+                "consensus_plate_key": (
+                    item.consensus.plate_key
+                    if item.consensus is not None
+                    else None
+                )
+            })
+
+            print(
+                f"Frame {item.frame_number:04d} | "
+                f"Track {item.track_id:02d} | "
+                f"{recognition.plate or 'UNKNOWN'} | "
+                f"{recognition.province or 'UNKNOWN'} | "
+                f"{status.upper()}"
+            )
+
+        # Generate recognition events
+        # Only confirmed consensus can create events
+
+        for observation in result.confirmed:
+
+            if observation.consensus is None:
+                continue
+
+            event = event_service.process(
+                consensus=observation.consensus,
+                frame_number=result.frame_number
+            )
+
+            if event is None:
+                continue
+
+            recognition_events.append(event)
+
+
+            if api_client is not None:
+
+                try:
+
+                    response = api_client.publish(event)
+
+                    published_events += 1
+
+                    print(
+                        f"[API] "
+                        f"{response['action'].upper()} | "
+                        f"{event.plate} | "
+                        f"{event.direction.value}"
+                    )
+
+                    if response["parking_fee"] is not None:
+
+                        print(
+                            f"[FEE] "
+                            f"{response['parking_fee']} THB"
+                        )
+
+                except httpx.HTTPError as exc:
+
+                    failed_events += 1
+
+                    print(
+                        f"[API ERROR] {exc}"
+                    )
+
+
+            print(
+                f"[EVENT] "
+                f"Frame {event.frame_number:04d} | "
+                f"Track {event.track_id:02d} | "
+                f"{event.plate} | "
+                f"{event.province} | "
+                f"{event.direction.value.upper()}"
+            )
 
     try:
 
-        while True:
-
-            success, frame = cap.read()
-
-            if not success:
-                break
-
-            result = pipeline.process(frame)
-
-            frame_times.append(result.total_ms)
-
-            tracking_times.append(
-                result.tracking_ms
-            )
-
-            ocr_times.append(result.ocr_ms)
-
-            validation_times.append(
-                result.validation_ms
-            )
-
-            total_observations += result.total
-
-            ocr_calls += len(result.recognized)
-
-            # Collect OCR observations
-
-            for item in result.observations:
-
-                if not item.ocr_executed:
-
-                    skip_reasons[
-                        item.decision.reason.value
-                    ] += 1
-
-                    continue
-
-                recognition = item.recognition
-
-                status = recognition.status.value
-
-                statuses[status] += 1
-
-                if recognition.plate_key:
-
-                    unique_plate_keys.add(
-                        recognition.plate_key
-                    )
-
-                records.append({
-                    "frame": item.frame_number,
-                    "track_id": item.track_id,
-                    "plate": recognition.plate,
-                    "province": recognition.province,
-                    "plate_key": recognition.plate_key,
-                    "plate_valid": recognition.plate_valid,
-                    "plate_confidence": (
-                        recognition.plate_confidence
-                    ),
-                    "province_confidence": (
-                        recognition.province_confidence
-                    ),
-                    "detection_confidence": (
-                        item.track.confidence
-                    ),
-                    "sharpness": item.track.sharpness,
-                    "status": status,
-                    "reason": recognition.reason,
-                    "processing_ms": item.processing_ms,
-                    "consensus_status": (
-                        item.consensus.status.value
-                        if item.consensus is not None
-                        else None
-                    ),
-                    "consensus_plate_key": (
-                        item.consensus.plate_key
-                        if item.consensus is not None
-                        else None
-                    )
-                })
-
-                print(
-                    f"Frame {item.frame_number:04d} | "
-                    f"Track {item.track_id:02d} | "
-                    f"{recognition.plate or 'UNKNOWN'} | "
-                    f"{recognition.province or 'UNKNOWN'} | "
-                    f"{status.upper()}"
-                )
-
-            # Generate recognition events
-            # Only confirmed consensus can create events
-
-            for observation in result.confirmed:
-
-                if observation.consensus is None:
-                    continue
-
-                event = event_service.process(
-                    consensus=observation.consensus,
-                    frame_number=result.frame_number
-                )
-
-                if event is None:
-                    continue
-
-                recognition_events.append(event)
-
-
-                if api_client is not None:
-
-                    try:
-
-                        response = api_client.publish(event)
-
-                        published_events += 1
-
-                        print(
-                            f"[API] "
-                            f"{response['action'].upper()} | "
-                            f"{event.plate} | "
-                            f"{event.direction.value}"
-                        )
-
-                        if response["parking_fee"] is not None:
-
-                            print(
-                                f"[FEE] "
-                                f"{response['parking_fee']} THB"
-                            )
-
-                    except httpx.HTTPError as exc:
-
-                        failed_events += 1
-
-                        print(
-                            f"[API ERROR] {exc}"
-                        )
-
-
-                print(
-                    f"[EVENT] "
-                    f"Frame {event.frame_number:04d} | "
-                    f"Track {event.track_id:02d} | "
-                    f"{event.plate} | "
-                    f"{event.province} | "
-                    f"{event.direction.value.upper()}"
-                )
-
-    except KeyboardInterrupt:
-
-        stop_reason = "keyboard_interrupt"
+        runner.run(
+            source=video_path,
+            on_frame=on_frame
+        )
 
     finally:
 
-        cap.release()
         if api_client is not None:
             api_client.close()
 
-    elapsed_seconds = (
-        perf_counter() - run_start
+    source_fps = runner.source_fps
+    elapsed_seconds = runner.elapsed_seconds
+
+    stop_reason = (
+        "keyboard_interrupt"
+        if runner.status == RunnerStatus.STOPPED
+        else "end_of_video"
     )
 
     def average(values):
@@ -545,6 +541,7 @@ def main():
     )
 
     # Print pipeline summary
+    print(f"Source FPS: {source_fps:.2f}")
 
     print("=" * 75)
     print("Tracking Recognition Pipeline Summary")
