@@ -1,7 +1,7 @@
 
 from pathlib import Path
 from time import perf_counter
-from threading import Event
+from threading import Event, Lock
 from collections.abc import Callable
 
 import cv2
@@ -48,13 +48,22 @@ class RecognitionRunner:
 
         self._stop_event = Event()
 
+        self._state_lock = Lock()
+
+        self._has_started = False
+
     def stop(self) -> None:
 
-        if self.status == RunnerStatus.RUNNING:
+        with self._state_lock:
 
-            self.status = RunnerStatus.STOPPING
+            if self.status in (
+                RunnerStatus.IDLE,
+                RunnerStatus.RUNNING
+            ):
 
-            self._stop_event.set()
+                self._stop_event.set()
+
+                self.status = RunnerStatus.STOPPING
 
     def run(
         self,
@@ -62,19 +71,31 @@ class RecognitionRunner:
         on_frame: Callable[[RunnerFrame], None] | None = None
     ) -> None:
 
-        if self.status != RunnerStatus.IDLE:
+        # 1. Protect runner initialization
 
-            raise RuntimeError(
-                "Runner has already been used"
-            )
+        with self._state_lock:
 
-        self._stop_event.clear()
+            if self._has_started:
 
-        self.status = RunnerStatus.RUNNING
+                raise RuntimeError(
+                    "Runner has already been used"
+                )
+
+            self._has_started = True
+
+            if self._stop_event.is_set():
+
+                self.status = RunnerStatus.STOPPED
+
+                return
+
+            self.status = RunnerStatus.RUNNING
 
         cap = None
 
         run_start = perf_counter()
+
+        final_status = RunnerStatus.COMPLETED
 
         try:
 
@@ -103,22 +124,25 @@ class RecognitionRunner:
                 if not success:
                     break
 
+                if self._stop_event.is_set():
+                    break
+
                 frame_start = perf_counter()
 
-                # 1. Process recognition
+                # 2. Process recognition
 
                 result = self.pipeline.process(
                     frame
                 )
 
-                # 2. Draw bounding boxes
+                # 3. Draw bounding boxes
 
                 annotated = self.annotator.annotate(
                     frame=frame,
                     result=result
                 )
 
-                # 3. Calculate processing metrics
+                # 4. Calculate processing metrics
 
                 processing_ms = (
                     perf_counter() - frame_start
@@ -136,7 +160,7 @@ class RecognitionRunner:
                     else 0.0
                 )
 
-                # 4. Create frame output
+                # 5. Create frame output
 
                 output = RunnerFrame(
                     frame_number=result.frame_number,
@@ -147,38 +171,62 @@ class RecognitionRunner:
                     fps=self.actual_fps
                 )
 
-                # 5. Notify caller
+                # 6. Notify caller
 
                 if on_frame is not None:
 
                     on_frame(output)
 
-            self.status = (
-                RunnerStatus.STOPPED
-                if self._stop_event.is_set()
-                else RunnerStatus.COMPLETED
-            )
-
         except KeyboardInterrupt:
 
             self._stop_event.set()
 
-            self.status = RunnerStatus.STOPPED
+            final_status = RunnerStatus.STOPPED
 
         except Exception as exc:
 
             self.error = str(exc)
 
-            self.status = RunnerStatus.FAILED
+            final_status = RunnerStatus.FAILED
 
             raise
 
         finally:
 
-            if cap is not None:
+            try:
 
-                cap.release()
+                if cap is not None:
 
-            self.elapsed_seconds = (
-                perf_counter() - run_start
-            )
+                    cap.release()
+
+            except Exception as exc:
+
+                self.error = self.error or str(exc)
+
+                final_status = RunnerStatus.FAILED
+
+                raise
+
+            finally:
+
+                with self._state_lock:
+
+                    self.elapsed_seconds = (
+                        perf_counter() - run_start
+                    )
+
+                    self.actual_fps = (
+                        self.processed_frames
+                        / self.elapsed_seconds
+                        if self.elapsed_seconds > 0
+                        else 0.0
+                    )
+
+                    if (
+                        final_status != RunnerStatus.FAILED
+                        and self._stop_event.is_set()
+                    ):
+
+                        final_status = RunnerStatus.STOPPED
+
+                    self.status = final_status

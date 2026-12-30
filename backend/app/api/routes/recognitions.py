@@ -45,11 +45,6 @@ service = ParkingSessionService()
     "",
     response_model=RecognitionProcessResponse
 )
-
-@router.post(
-    "",
-    response_model=RecognitionProcessResponse
-)
 async def create_recognition(
     payload: RecognitionCreate
 ):

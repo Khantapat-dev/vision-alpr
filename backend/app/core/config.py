@@ -11,8 +11,12 @@ from pydantic_settings import (
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
+PROJECT_DIR = BACKEND_DIR.parent
+
 
 class Settings(BaseSettings):
+
+    # Application Configuration
 
     app_name: str = "Vision API"
 
@@ -29,6 +33,8 @@ class Settings(BaseSettings):
 
     app_timezone: str = "Asia/Bangkok"
 
+    # Parking Configuration
+
     parking_free_minutes: int = Field(
         default=120,
         ge=0
@@ -37,6 +43,43 @@ class Settings(BaseSettings):
     parking_hourly_rate: Decimal = Field(
         default=Decimal("20.00"),
         ge=0
+    )
+
+    # Recognition Configuration
+
+    recognition_model_path: Path = (
+        PROJECT_DIR
+        / "weights"
+        / "license-plate-finetune-v1n.pt"
+    )
+
+    recognition_video_dir: Path = (
+        PROJECT_DIR
+        / "samples"
+        / "videos"
+    )
+
+    recognition_ocr_device: str = "cpu"
+
+    recognition_frame_interval: int = Field(
+        default=5,
+        ge=1
+    )
+
+    recognition_cooldown_seconds: int = Field(
+        default=30,
+        ge=0
+    )
+
+    recognition_location: str = "Main Gate"
+
+    recognition_api_url: str = (
+        "http://127.0.0.1:8000/api/v1"
+    )
+
+    recognition_api_timeout: float = Field(
+        default=10.0,
+        gt=0
     )
 
     model_config = SettingsConfigDict(

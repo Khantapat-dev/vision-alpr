@@ -1,4 +1,9 @@
 
+import asyncio
+import logging
+
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 
 from fastapi.middleware.cors import (
@@ -6,7 +11,65 @@ from fastapi.middleware.cors import (
 )
 
 from app.core.config import settings
+
 from app.api.router import api_router
+
+from app.services.recognition_manager import (
+    RecognitionManager
+)
+
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+
+    # --------------------------------------------------
+    # Application Startup
+    # --------------------------------------------------
+
+    recognition_manager = RecognitionManager()
+
+    app.state.recognition_manager = (
+        recognition_manager
+    )
+
+    logger.info(
+        "Recognition manager initialized"
+    )
+
+    try:
+
+        yield
+
+    finally:
+
+        # --------------------------------------------------
+        # Application Shutdown
+        # --------------------------------------------------
+
+        logger.info(
+            "Shutting down recognition manager"
+        )
+
+        shutdown_success = await asyncio.to_thread(
+            recognition_manager.shutdown,
+            timeout=15.0
+        )
+
+        if shutdown_success:
+
+            logger.info(
+                "Recognition manager stopped successfully"
+            )
+
+        else:
+
+            logger.warning(
+                "Recognition worker did not stop "
+                "within the shutdown timeout"
+            )
 
 
 app = FastAPI(
@@ -15,7 +78,8 @@ app = FastAPI(
     description=(
         "Automatic License Plate Recognition "
         "and Parking Management System"
-    )
+    ),
+    lifespan=lifespan
 )
 
 
@@ -34,7 +98,7 @@ app.include_router(
 )
 
 
-@app.get("/", tags=["Root"])
+@app.get("/")
 def root():
 
     return {
