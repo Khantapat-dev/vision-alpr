@@ -1,5 +1,6 @@
 
 from fastapi import APIRouter
+from app.api.routes import streaming
 
 from app.api.routes.health import (
     router as health_router
@@ -39,3 +40,4 @@ api_router.include_router(camera_router)
 api_router.include_router(websocket_router)
 api_router.include_router(recognition_control_router)
 api_router.include_router(video_router)
+api_router.include_router(streaming.router)

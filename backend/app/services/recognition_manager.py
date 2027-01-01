@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from threading import Event, Lock, Thread
 from time import perf_counter
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 
@@ -32,6 +32,10 @@ from app.schemas.recognition_event import (
     CameraConfig
 )
 
+from app.schemas.streaming import (
+    FrameBufferSnapshot
+)
+
 from app.services.recognition_runner import (
     RecognitionRunner
 )
@@ -46,6 +50,15 @@ from app.services.recognition_event_service import (
 
 from app.services.recognition_api_client import (
     RecognitionAPIClient
+)
+
+from app.services.frame_buffer import (
+    FrameBuffer
+)
+
+from app.services.jpeg_encoder import (
+    JPEGEncoder,
+    JPEGEncodingError
 )
 
 
@@ -84,6 +97,12 @@ class RecognitionManager:
 
         self._shutdown = False
 
+        # Live Streaming
+
+        self._frame_buffer = FrameBuffer()
+
+        self._jpeg_encoder = JPEGEncoder()
+
     # --------------------------------------------------
     # Public Methods
     # --------------------------------------------------
@@ -95,6 +114,12 @@ class RecognitionManager:
             return self._session.model_copy(
                 deep=True
             )
+
+    def get_stream_snapshot(
+        self
+    ) -> FrameBufferSnapshot:
+
+        return self._frame_buffer.get_snapshot()
 
     def start(
         self,
@@ -137,8 +162,10 @@ class RecognitionManager:
 
             self._processing_started = None
 
+            session_id = uuid4()
+
             self._session = RecognitionStatusResponse(
-                session_id=uuid4(),
+                session_id=session_id,
                 status=RecognitionStatus.STARTING,
                 source_type=request.source_type,
                 source=request.source,
@@ -149,9 +176,21 @@ class RecognitionManager:
                 metrics=RecognitionMetrics()
             )
 
+            # Initialize streaming session
+
+            self._jpeg_encoder.reset()
+
+            self._frame_buffer.begin_session(
+                session_id
+            )
+
             self._thread = Thread(
                 target=self._run_worker,
-                args=(request, source_path),
+                args=(
+                    request,
+                    source_path,
+                    session_id
+                ),
                 name="vision-recognition-worker",
                 daemon=True
             )
@@ -170,6 +209,10 @@ class RecognitionManager:
 
                 self._session.finished_at = (
                     datetime.now(timezone.utc)
+                )
+
+                self._frame_buffer.end_session(
+                    session_id
                 )
 
                 raise RecognitionManagerError(
@@ -234,6 +277,8 @@ class RecognitionManager:
 
                 return False
 
+        self._frame_buffer.clear()
+
         return True
 
     # --------------------------------------------------
@@ -255,7 +300,8 @@ class RecognitionManager:
     def _run_worker(
         self,
         request: RecognitionStartRequest,
-        source_path: Path
+        source_path: Path,
+        session_id: UUID
     ) -> None:
 
         runner = None
@@ -346,7 +392,8 @@ class RecognitionManager:
                     output=output,
                     runner=runner,
                     event_service=event_service,
-                    api_client=api_client
+                    api_client=api_client,
+                    session_id=session_id
                 )
 
             runner.run(
@@ -443,6 +490,13 @@ class RecognitionManager:
 
                 self._runner = None
 
+                # End streaming session while retaining
+                # the latest successfully encoded frame.
+
+                self._frame_buffer.end_session(
+                    session_id
+                )
+
     # --------------------------------------------------
     # Frame Processing
     # --------------------------------------------------
@@ -452,7 +506,8 @@ class RecognitionManager:
         output: RunnerFrame,
         runner: RecognitionRunner,
         event_service: RecognitionEventService,
-        api_client: RecognitionAPIClient | None
+        api_client: RecognitionAPIClient | None,
+        session_id: UUID
     ) -> None:
 
         result = output.recognition
@@ -502,7 +557,14 @@ class RecognitionManager:
 
             return
 
-        # 3. Generate recognition events
+        # 3. Publish annotated frame for live streaming
+
+        self._publish_stream_frame(
+            output=output,
+            session_id=session_id
+        )
+
+        # 4. Generate recognition events
 
         for observation in result.confirmed:
 
@@ -527,7 +589,7 @@ class RecognitionManager:
 
                 self._session.metrics.total_events += 1
 
-            # 4. Publish recognition event
+            # 5. Publish recognition event
 
             if api_client is None:
 
@@ -557,3 +619,53 @@ class RecognitionManager:
                 logger.exception(
                     "Recognition event publishing failed"
                 )
+
+    # --------------------------------------------------
+    # Live Streaming
+    # --------------------------------------------------
+
+    def _publish_stream_frame(
+        self,
+        output: RunnerFrame,
+        session_id: UUID
+    ) -> None:
+
+        if self._stop_event.is_set():
+
+            return
+
+        try:
+
+            encoded = self._jpeg_encoder.encode(
+                output.annotated_frame
+            )
+
+            # Frame skipped by FPS limiter.
+
+            if encoded is None:
+
+                return
+
+            # Cancellation may occur during encoding.
+
+            if self._stop_event.is_set():
+
+                return
+
+            self._frame_buffer.publish(
+                session_id=session_id,
+                frame_number=output.frame_number,
+                jpeg_bytes=encoded.jpeg_bytes,
+                width=encoded.width,
+                height=encoded.height
+            )
+
+        except JPEGEncodingError:
+
+            # Streaming failures must not interrupt
+            # recognition event processing.
+
+            logger.exception(
+                "Unable to encode streaming frame %s",
+                output.frame_number
+            )

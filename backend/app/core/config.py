@@ -98,6 +98,35 @@ class Settings(BaseSettings):
             * 1024
         )
 
+        # Live Streaming Configuration
+
+    streaming_max_fps: int = Field(
+        default=15,
+        ge=1,
+        le=60
+    )
+
+    streaming_jpeg_quality: int = Field(
+        default=80,
+        ge=1,
+        le=100
+    )
+
+    streaming_max_width: int = Field(
+        default=1280,
+        gt=0
+    )
+
+    streaming_poll_interval: float = Field(
+        default=0.05,
+        gt=0
+    )
+
+    @property
+    def streaming_frame_interval(self) -> float:
+
+        return 1.0 / self.streaming_max_fps
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
