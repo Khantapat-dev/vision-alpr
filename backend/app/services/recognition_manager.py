@@ -71,6 +71,10 @@ from app.services.overlay_store import OverlayStore
 from app.services.live_frame_annotator import LiveFrameAnnotator
 
 
+from app.schemas.ocr_result import OCRResultsSnapshot
+from app.services.ocr_result_buffer import OCRResultBuffer
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -116,6 +120,8 @@ class RecognitionManager:
 
         self._overlay_store = OverlayStore()
 
+        self._ocr_result_buffer = OCRResultBuffer()
+
     # --------------------------------------------------
     # Public Methods
     # --------------------------------------------------
@@ -142,6 +148,13 @@ class RecognitionManager:
         return self._detection_buffer.get_latest(
             session_id
         )
+
+    def get_ocr_results(
+        self,
+        session_id: UUID
+    ) -> OCRResultsSnapshot | None:
+
+        return self._ocr_result_buffer.get_latest(session_id)
 
     def get_overlay_options(self) -> OverlayOptions:
 
@@ -225,6 +238,8 @@ class RecognitionManager:
                 session_id
             )
 
+            self._ocr_result_buffer.begin_session(session_id)
+
             self._thread = Thread(
                 target=self._run_worker,
                 args=(
@@ -259,6 +274,8 @@ class RecognitionManager:
                 self._detection_buffer.end_session(
                     session_id
                 )
+
+                self._ocr_result_buffer.end_session(session_id)
 
                 raise RecognitionManagerError(
                     "Unable to start recognition worker"
@@ -325,6 +342,8 @@ class RecognitionManager:
         self._frame_buffer.clear()
 
         self._detection_buffer.clear()
+
+        self._ocr_result_buffer.clear()
 
         return True
 
@@ -551,6 +570,8 @@ class RecognitionManager:
                     session_id
                 )
 
+                self._ocr_result_buffer.end_session(session_id)
+
     # --------------------------------------------------
     # Frame Processing
     # --------------------------------------------------
@@ -610,6 +631,13 @@ class RecognitionManager:
         if self._stop_event.is_set():
 
             return
+
+        # Capture OCR independently of the MJPEG FPS limiter.
+
+        self._ocr_result_buffer.publish_frame(
+            session_id=session_id,
+            output=output
+        )
 
         # 3. Publish annotated frame for live streaming
 
