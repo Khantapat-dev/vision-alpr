@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useState } from "react";
@@ -24,11 +23,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
-import {
-  useVideos,
-  useUploadVideo,
-  useDeleteVideo,
-} from "@/hooks/use-videos";
+import { useVideos, useUploadVideo, useDeleteVideo } from "@/hooks/use-videos";
 
 import {
   useRecognitionStatus,
@@ -46,28 +41,18 @@ import { VideoUploadButton } from "./video-upload-button";
 import { VideoDetails } from "./video-details";
 import { RecognitionControls } from "./recognition-controls";
 import { RecognitionMetrics } from "./recognition-metrics";
+import { LiveVideoPreview } from "./live-video-preview";
 
-const SUPPORTED_EXTENSIONS = [
-  ".mp4",
-  ".avi",
-  ".mov",
-  ".mkv",
-];
+const SUPPORTED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv"];
 
 export function RecognitionPanel() {
-  const [
-    selectedFilename,
-    setSelectedFilename,
-  ] = useState("");
+  const [selectedFilename, setSelectedFilename] = useState("");
 
-  const [direction, setDirection] =
-    useState<RecognitionDirection>("entry");
+  const [direction, setDirection] = useState<RecognitionDirection>("entry");
 
-  const [frameInterval, setFrameInterval] =
-    useState(5);
+  const [frameInterval, setFrameInterval] = useState(5);
 
-  const [publish, setPublish] =
-    useState(false);
+  const [publish, setPublish] = useState(false);
 
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
@@ -91,60 +76,37 @@ export function RecognitionPanel() {
   const items = videos.data?.items ?? [];
   const session = recognition.data;
 
-  const isActive = isRecognitionActive(
-    session?.status,
-  );
+  const isActive = isRecognitionActive(session?.status);
 
   const isStarting =
-    startRecognition.isPending ||
-    session?.status === "starting";
+    startRecognition.isPending || session?.status === "starting";
 
   const isStopping =
-    stopRecognition.isPending ||
-    session?.status === "stopping";
+    stopRecognition.isPending || session?.status === "stopping";
 
-  const isVideoMutating =
-    uploadVideo.isPending ||
-    deleteVideo.isPending;
+  const isVideoMutating = uploadVideo.isPending || deleteVideo.isPending;
 
   const isControlMutating =
-    startRecognition.isPending ||
-    stopRecognition.isPending;
+    startRecognition.isPending || stopRecognition.isPending;
 
-  const isMutating =
-    isVideoMutating ||
-    isControlMutating;
+  const isMutating = isVideoMutating || isControlMutating;
 
   const statusUnavailable =
-    recognition.isPending ||
-    recognition.isError ||
-    !session;
+    recognition.isPending || recognition.isError || !session;
 
   const activeVideo = isActive
-    ? items.find(
-        (video) =>
-          video.filename === session?.source,
-      )
+    ? items.find((video) => video.filename === session?.source)
     : undefined;
 
   const selectedVideo = isActive
     ? activeVideo
-    : items.find(
-        (video) =>
-          video.filename === selectedFilename,
-      ) ?? items[0];
+    : (items.find((video) => video.filename === selectedFilename) ?? items[0]);
 
-  const currentFilename =
-    selectedVideo?.filename ?? "";
+  const currentFilename = selectedVideo?.filename ?? "";
 
-  const isActiveSource =
-    isActive &&
-    session?.source === currentFilename;
+  const isActiveSource = isActive && session?.source === currentFilename;
 
-  const settingsDisabled =
-    isActive ||
-    isMutating ||
-    statusUnavailable;
+  const settingsDisabled = isActive || isMutating || statusUnavailable;
 
   const canStart =
     Boolean(selectedVideo) &&
@@ -155,28 +117,20 @@ export function RecognitionPanel() {
   const canStop =
     !statusUnavailable &&
     !isControlMutating &&
-    (
-      session?.status === "starting" ||
-      session?.status === "running"
-    );
+    (session?.status === "starting" || session?.status === "running");
 
   // Display the actual session settings
   // while recognition is active.
 
-  const displayedDirection =
-    isActive
-      ? session?.direction ?? direction
-      : direction;
+  const displayedDirection = isActive
+    ? (session?.direction ?? direction)
+    : direction;
 
-  const displayedFrameInterval =
-    isActive
-      ? session?.frame_interval ?? frameInterval
-      : frameInterval;
+  const displayedFrameInterval = isActive
+    ? (session?.frame_interval ?? frameInterval)
+    : frameInterval;
 
-  const displayedPublish =
-    isActive
-      ? session?.publish ?? publish
-      : publish;
+  const displayedPublish = isActive ? (session?.publish ?? publish) : publish;
 
   // Video handlers
 
@@ -192,9 +146,7 @@ export function RecognitionPanel() {
 
     setFeedback(null);
 
-    const extension =
-      "." +
-      file.name.split(".").pop()?.toLowerCase();
+    const extension = "." + file.name.split(".").pop()?.toLowerCase();
 
     if (!SUPPORTED_EXTENSIONS.includes(extension)) {
       setFeedback({
@@ -216,12 +168,9 @@ export function RecognitionPanel() {
     }
 
     try {
-      const response =
-        await uploadVideo.mutateAsync(file);
+      const response = await uploadVideo.mutateAsync(file);
 
-      setSelectedFilename(
-        response.video.filename,
-      );
+      setSelectedFilename(response.video.filename);
 
       setFeedback({
         type: "success",
@@ -231,9 +180,7 @@ export function RecognitionPanel() {
       setFeedback({
         type: "error",
         message:
-          error instanceof Error
-            ? error.message
-            : "Unable to upload video.",
+          error instanceof Error ? error.message : "Unable to upload video.",
       });
     }
   }
@@ -261,9 +208,7 @@ export function RecognitionPanel() {
     setFeedback(null);
 
     try {
-      await deleteVideo.mutateAsync(
-        selectedVideo.filename,
-      );
+      await deleteVideo.mutateAsync(selectedVideo.filename);
 
       setSelectedFilename("");
 
@@ -275,9 +220,7 @@ export function RecognitionPanel() {
       setFeedback({
         type: "error",
         message:
-          error instanceof Error
-            ? error.message
-            : "Unable to delete video.",
+          error instanceof Error ? error.message : "Unable to delete video.",
       });
     }
   }
@@ -302,18 +245,15 @@ export function RecognitionPanel() {
     }
 
     try {
-      const response =
-        await startRecognition.mutateAsync({
-          source_type: "video",
-          source: selectedVideo.filename,
-          direction,
-          frame_interval: frameInterval,
-          publish,
-        });
+      const response = await startRecognition.mutateAsync({
+        source_type: "video",
+        source: selectedVideo.filename,
+        direction,
+        frame_interval: frameInterval,
+        publish,
+      });
 
-      setSelectedFilename(
-        selectedVideo.filename,
-      );
+      setSelectedFilename(selectedVideo.filename);
 
       setFeedback({
         type: "success",
@@ -338,8 +278,7 @@ export function RecognitionPanel() {
     setFeedback(null);
 
     try {
-      const response =
-        await stopRecognition.mutateAsync();
+      const response = await stopRecognition.mutateAsync();
 
       setFeedback({
         type: "success",
@@ -366,9 +305,7 @@ export function RecognitionPanel() {
             </div>
 
             <div className="space-y-1">
-              <CardTitle className="text-lg">
-                Recognition Control
-              </CardTitle>
+              <CardTitle className="text-lg">Recognition Control</CardTitle>
 
               <CardDescription>
                 Configure and manage recognition sources
@@ -379,15 +316,14 @@ export function RecognitionPanel() {
           <Badge
             variant="outline"
             className={
-              session?.status === "running" &&
-              !statusUnavailable
+              session?.status === "running" && !statusUnavailable
                 ? "capitalize border-emerald-200 bg-emerald-50 text-emerald-700"
                 : "capitalize"
             }
           >
             {recognition.isError
               ? "Unavailable"
-              : session?.status ?? "Connecting"}
+              : (session?.status ?? "Connecting")}
           </Badge>
         </div>
       </CardHeader>
@@ -396,18 +332,14 @@ export function RecognitionPanel() {
         {/* Source type */}
 
         <div className="space-y-2">
-          <p className="text-sm font-medium">
-            Source type
-          </p>
+          <p className="text-sm font-medium">Source type</p>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-primary/40 bg-primary/5 p-4">
               <div className="flex items-center gap-2">
                 <FileVideo className="size-5" />
 
-                <span className="font-medium">
-                  Video File
-                </span>
+                <span className="font-medium">Video File</span>
 
                 <CheckCircle2 className="ml-auto size-4 text-primary" />
               </div>
@@ -424,14 +356,9 @@ export function RecognitionPanel() {
               <div className="flex items-center gap-2">
                 <Webcam className="size-5" />
 
-                <span className="font-medium">
-                  Webcam
-                </span>
+                <span className="font-medium">Webcam</span>
 
-                <Badge
-                  variant="outline"
-                  className="ml-auto"
-                >
+                <Badge variant="outline" className="ml-auto">
                   Coming soon
                 </Badge>
               </div>
@@ -450,16 +377,12 @@ export function RecognitionPanel() {
             role="alert"
             className="flex items-center justify-between gap-3 rounded-lg border border-destructive/30 p-3 text-sm text-destructive"
           >
-            <span>
-              Recognition status unavailable.
-            </span>
+            <span>Recognition status unavailable.</span>
 
             <Button
               variant="outline"
               size="sm"
-              onClick={() =>
-                void recognition.refetch()
-              }
+              onClick={() => void recognition.refetch()}
               disabled={recognition.isFetching}
             >
               Retry
@@ -481,11 +404,7 @@ export function RecognitionPanel() {
           <VideoUploadButton
             onUpload={handleUpload}
             isUploading={uploadVideo.isPending}
-            disabled={
-              isActive ||
-              deleteVideo.isPending ||
-              isControlMutating
-            }
+            disabled={isActive || deleteVideo.isPending || isControlMutating}
           />
 
           <Button
@@ -493,13 +412,8 @@ export function RecognitionPanel() {
             variant="outline"
             size="icon"
             className="h-10 w-full sm:w-10"
-            disabled={
-              videos.isFetching ||
-              isMutating
-            }
-            onClick={() =>
-              void videos.refetch()
-            }
+            disabled={videos.isFetching || isMutating}
+            onClick={() => void videos.refetch()}
             aria-label="Refresh videos"
           >
             <RefreshCw className="size-4" />
@@ -516,18 +430,14 @@ export function RecognitionPanel() {
             <div className="flex items-center gap-2">
               <AlertCircle className="size-4 shrink-0" />
 
-              <span>
-                {videos.error.message}
-              </span>
+              <span>{videos.error.message}</span>
             </div>
 
             <Button
               variant="outline"
               size="sm"
               disabled={videos.isFetching}
-              onClick={() =>
-                void videos.refetch()
-              }
+              onClick={() => void videos.refetch()}
             >
               Retry
             </Button>
@@ -539,7 +449,6 @@ export function RecognitionPanel() {
         {videos.isPending ? (
           <div className="flex min-h-32 items-center justify-center gap-2 rounded-xl border text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin" />
-
             Loading video sources...
           </div>
         ) : selectedVideo ? (
@@ -548,29 +457,22 @@ export function RecognitionPanel() {
             onDelete={handleDelete}
             isDeleting={deleteVideo.isPending}
             deleteDisabled={
-              isActive ||
-              isMutating ||
-              statusUnavailable ||
-              videos.isError
+              isActive || isMutating || statusUnavailable || videos.isError
             }
             isActiveSource={isActiveSource}
           />
         ) : isActive ? (
           <div className="rounded-xl border p-4 text-sm text-muted-foreground">
             Active source: {session?.source}
-
             <p className="mt-1 text-xs">
-              Video details are unavailable.
-              Recognition can still be stopped.
+              Video details are unavailable. Recognition can still be stopped.
             </p>
           </div>
         ) : !videos.isError ? (
           <div className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center">
             <FileVideo className="size-8 text-muted-foreground" />
 
-            <p className="font-medium">
-              No videos available
-            </p>
+            <p className="font-medium">No videos available</p>
 
             <p className="text-xs text-muted-foreground">
               Upload a video to get started.
@@ -604,11 +506,7 @@ export function RecognitionPanel() {
 
         {feedback && (
           <div
-            role={
-              feedback.type === "error"
-                ? "alert"
-                : "status"
-            }
+            role={feedback.type === "error" ? "alert" : "status"}
             className={
               feedback.type === "error"
                 ? "flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
@@ -621,9 +519,7 @@ export function RecognitionPanel() {
               <CheckCircle2 className="size-4 shrink-0" />
             )}
 
-            <span className="min-w-0 break-words">
-              {feedback.message}
-            </span>
+            <span className="min-w-0 break-words">{feedback.message}</span>
           </div>
         )}
 
@@ -637,17 +533,21 @@ export function RecognitionPanel() {
             <AlertCircle className="mt-0.5 size-5 shrink-0" />
 
             <div className="min-w-0 space-y-1">
-              <p className="text-sm font-semibold">
-                Recognition failed
-              </p>
+              <p className="text-sm font-semibold">Recognition failed</p>
 
               <p className="break-words text-xs">
-                {session.error ??
-                  "An unexpected recognition error occurred."}
+                {session.error ?? "An unexpected recognition error occurred."}
               </p>
             </div>
           </div>
         )}
+
+        {/* Live video preview */}
+
+        <LiveVideoPreview
+          session={session}
+          statusUnavailable={statusUnavailable}
+        />
 
         {/* Live recognition metrics */}
 
