@@ -25,6 +25,10 @@ from app.api.routes.recognition_control import (
     router as recognition_control_router
 )
 
+from app.api.routes.videos import (
+    router as video_router
+)
+
 
 api_router = APIRouter()
 
@@ -34,3 +38,4 @@ api_router.include_router(parking_router)
 api_router.include_router(camera_router)
 api_router.include_router(websocket_router)
 api_router.include_router(recognition_control_router)
+api_router.include_router(video_router)

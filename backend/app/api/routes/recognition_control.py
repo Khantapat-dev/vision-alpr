@@ -6,6 +6,10 @@ from fastapi import (
     status
 )
 
+from app.core.recognition_lock import (
+    recognition_operation_lock
+)
+
 from app.schemas.recognition_control import (
     RecognitionStartRequest,
     RecognitionStatusResponse,
@@ -51,12 +55,18 @@ def start_recognition(
 
     try:
 
-        return manager.start(payload)
+        with recognition_operation_lock:
+
+            return manager.start(
+                payload
+            )
 
     except RecognitionSourceError as exc:
 
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            status_code=(
+                status.HTTP_422_UNPROCESSABLE_CONTENT
+            ),
             detail=str(exc)
         ) from exc
 

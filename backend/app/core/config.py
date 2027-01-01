@@ -82,6 +82,22 @@ class Settings(BaseSettings):
         gt=0
     )
 
+    # Video Upload Configuration
+
+    video_max_upload_size_mb: int = Field(
+        default=100,
+        gt=0
+    )
+
+    @property
+    def video_max_upload_size_bytes(self) -> int:
+
+        return (
+            self.video_max_upload_size_mb
+            * 1024
+            * 1024
+        )
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",

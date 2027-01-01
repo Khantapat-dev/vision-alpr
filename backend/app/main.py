@@ -5,14 +5,11 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-
-from fastapi.middleware.cors import (
-    CORSMiddleware
-)
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-
 from app.api.router import api_router
+from app.db.session import engine
 
 from app.services.recognition_manager import (
     RecognitionManager
@@ -24,10 +21,6 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-
-    # --------------------------------------------------
-    # Application Startup
-    # --------------------------------------------------
 
     recognition_manager = RecognitionManager()
 
@@ -45,30 +38,38 @@ async def lifespan(app: FastAPI):
 
     finally:
 
-        # --------------------------------------------------
-        # Application Shutdown
-        # --------------------------------------------------
-
-        logger.info(
-            "Shutting down recognition manager"
-        )
-
-        shutdown_success = await asyncio.to_thread(
-            recognition_manager.shutdown,
-            timeout=15.0
-        )
-
-        if shutdown_success:
+        try:
 
             logger.info(
-                "Recognition manager stopped successfully"
+                "Shutting down recognition manager"
             )
 
-        else:
+            shutdown_success = await asyncio.to_thread(
+                recognition_manager.shutdown,
+                timeout=15.0
+            )
 
-            logger.warning(
-                "Recognition worker did not stop "
-                "within the shutdown timeout"
+            if shutdown_success:
+
+                logger.info(
+                    "Recognition manager stopped successfully"
+                )
+
+            else:
+
+                logger.warning(
+                    "Recognition worker did not stop "
+                    "within the shutdown timeout"
+                )
+
+        finally:
+
+            await asyncio.to_thread(
+                engine.dispose
+            )
+
+            logger.info(
+                "Database engine disposed"
             )
 
 
