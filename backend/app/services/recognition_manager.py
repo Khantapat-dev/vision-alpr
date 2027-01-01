@@ -62,6 +62,15 @@ from app.services.jpeg_encoder import (
 )
 
 
+from app.schemas.overlay import OverlayOptions
+from app.schemas.detection_metadata import DetectionSnapshot
+
+from app.services.detection_buffer import DetectionBuffer
+from app.services.detection_snapshot import build_detection_snapshot
+from app.services.overlay_store import OverlayStore
+from app.services.live_frame_annotator import LiveFrameAnnotator
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -103,6 +112,10 @@ class RecognitionManager:
 
         self._jpeg_encoder = JPEGEncoder()
 
+        self._detection_buffer = DetectionBuffer()
+
+        self._overlay_store = OverlayStore()
+
     # --------------------------------------------------
     # Public Methods
     # --------------------------------------------------
@@ -120,6 +133,30 @@ class RecognitionManager:
     ) -> FrameBufferSnapshot:
 
         return self._frame_buffer.get_snapshot()
+
+    def get_detection_snapshot(
+        self,
+        session_id: UUID | None = None
+    ) -> DetectionSnapshot | None:
+
+        return self._detection_buffer.get_latest(
+            session_id
+        )
+
+    def get_overlay_options(self) -> OverlayOptions:
+
+        return self._overlay_store.get()
+
+    def update_overlay_options(
+        self,
+        options: OverlayOptions
+    ) -> OverlayOptions:
+
+        return self._overlay_store.update(options)
+
+    def reset_overlay_options(self) -> OverlayOptions:
+
+        return self._overlay_store.reset()
 
     def start(
         self,
@@ -184,6 +221,10 @@ class RecognitionManager:
                 session_id
             )
 
+            self._detection_buffer.begin_session(
+                session_id
+            )
+
             self._thread = Thread(
                 target=self._run_worker,
                 args=(
@@ -212,6 +253,10 @@ class RecognitionManager:
                 )
 
                 self._frame_buffer.end_session(
+                    session_id
+                )
+
+                self._detection_buffer.end_session(
                     session_id
                 )
 
@@ -279,6 +324,8 @@ class RecognitionManager:
 
         self._frame_buffer.clear()
 
+        self._detection_buffer.clear()
+
         return True
 
     # --------------------------------------------------
@@ -337,7 +384,10 @@ class RecognitionManager:
             # 3. Initialize recognition runner
 
             runner = RecognitionRunner(
-                pipeline=pipeline
+                pipeline=pipeline,
+                annotator=LiveFrameAnnotator(
+                    overlay_store=self._overlay_store
+                )
             )
 
             # 4. Initialize recognition event service
@@ -497,6 +547,10 @@ class RecognitionManager:
                     session_id
                 )
 
+                self._detection_buffer.end_session(
+                    session_id
+                )
+
     # --------------------------------------------------
     # Frame Processing
     # --------------------------------------------------
@@ -652,13 +706,39 @@ class RecognitionManager:
 
                 return
 
-            self._frame_buffer.publish(
+            try:
+
+                detection_snapshot = build_detection_snapshot(
+                    session_id=session_id,
+                    output=output
+                )
+
+            except (ValueError, TypeError, AttributeError):
+
+                logger.exception(
+                    "Unable to build detection snapshot for frame %s",
+                    output.frame_number
+                )
+
+                return
+
+            if self._stop_event.is_set():
+
+                return
+
+            published = self._frame_buffer.publish(
                 session_id=session_id,
                 frame_number=output.frame_number,
                 jpeg_bytes=encoded.jpeg_bytes,
                 width=encoded.width,
                 height=encoded.height
             )
+
+            if published:
+
+                self._detection_buffer.publish(
+                    detection_snapshot
+                )
 
         except JPEGEncodingError:
 
