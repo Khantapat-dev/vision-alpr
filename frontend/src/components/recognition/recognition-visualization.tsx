@@ -4,6 +4,7 @@
 import { DetectionPanel } from "./detection-panel";
 import { LiveVideoPreview } from "./live-video-preview";
 import { OverlayControls } from "./overlay-controls";
+import { OCRResultsPanel } from "./ocr-results-panel";
 
 import { useStreamingStatus } from "@/hooks/use-streaming";
 
@@ -50,6 +51,12 @@ export function RecognitionVisualization({
     <div className="min-w-0 space-y-4">
       <LiveVideoPreview
         session={session}
+        statusUnavailable={statusUnavailable}
+      />
+
+      <OCRResultsPanel
+        sessionId={sessionId}
+        isActive={isActive}
         statusUnavailable={statusUnavailable}
       />
 
