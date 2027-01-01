@@ -1,11 +1,20 @@
+
 "use client";
 
 import { useState } from "react";
 
-import { AlertCircle, Camera, RefreshCw } from "lucide-react";
+import {
+  AlertCircle,
+  Camera,
+  RefreshCw,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+
+import {
+  RecognitionPanel,
+} from "@/components/recognition/recognition-panel";
 
 import { DashboardHeader } from "./dashboard-header";
 import { SummaryCards } from "./summary-cards";
@@ -15,12 +24,18 @@ import { ParkingPagination } from "./parking-pagination";
 
 import type { StatusFilter } from "./parking-filters";
 
-import { useParkingSessions, useParkingSummary } from "@/hooks/use-parking";
+import {
+  useParkingSessions,
+  useParkingSummary,
+} from "@/hooks/use-parking";
 
 import { useCameras } from "@/hooks/use-cameras";
 import { useDebounce } from "@/hooks/use-debounce";
 
-import { useParkingWebSocket } from "@/hooks/use-parking-websocket";
+import {
+  useParkingWebSocket,
+} from "@/hooks/use-parking-websocket";
+
 import { ConnectionStatus } from "./connection-status";
 import { formatTime } from "@/lib/formatters";
 
@@ -28,17 +43,23 @@ const PAGE_SIZE = 10;
 
 export function DashboardContent() {
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+
+  const [status, setStatus] =
+    useState<StatusFilter>("all");
 
   const [page, setPage] = useState(1);
 
-  const debouncedSearch = useDebounce(search, 400);
+  const debouncedSearch =
+    useDebounce(search, 400);
 
   const sessions = useParkingSessions({
     page,
     page_size: PAGE_SIZE,
     search: debouncedSearch,
-    status: status === "all" ? undefined : status,
+    status:
+      status === "all"
+        ? undefined
+        : status,
   });
 
   const summary = useParkingSummary();
@@ -47,18 +68,26 @@ export function DashboardContent() {
   const realtime = useParkingWebSocket();
 
   const isFetching =
-    sessions.isFetching || summary.isFetching || cameras.isFetching;
+    sessions.isFetching ||
+    summary.isFetching ||
+    cameras.isFetching;
 
-  const isSearching = search !== debouncedSearch;
+  const isSearching =
+    search !== debouncedSearch;
 
-  const error = sessions.error ?? summary.error ?? cameras.error;
+  const error =
+    sessions.error ??
+    summary.error ??
+    cameras.error;
 
   function handleSearchChange(value: string) {
     setSearch(value);
     setPage(1);
   }
 
-  function handleStatusChange(value: StatusFilter) {
+  function handleStatusChange(
+    value: StatusFilter,
+  ) {
     setStatus(value);
     setPage(1);
   }
@@ -72,11 +101,16 @@ export function DashboardContent() {
   }
 
   const activeCameras =
-    cameras.data?.filter((camera) => camera.is_active).length ?? 0;
+    cameras.data?.filter(
+      (camera) => camera.is_active,
+    ).length ?? 0;
 
   return (
     <div className="min-h-screen bg-muted/20">
-      <DashboardHeader isFetching={isFetching} onRefresh={handleRefresh} />
+      <DashboardHeader
+        isFetching={isFetching}
+        onRefresh={handleRefresh}
+      />
 
       <main className="mx-auto max-w-[1600px] space-y-6 px-4 py-6 md:px-8 md:py-8">
         <section className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -91,9 +125,14 @@ export function DashboardContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <ConnectionStatus status={realtime.status} />
+            <ConnectionStatus
+              status={realtime.status}
+            />
 
-            <Badge variant="outline" className="w-fit gap-2 px-3 py-1.5">
+            <Badge
+              variant="outline"
+              className="w-fit gap-2 px-3 py-1.5"
+            >
               <Camera className="size-4" />
 
               {cameras.isPending
@@ -118,7 +157,9 @@ export function DashboardContent() {
                   Unable to load dashboard data
                 </p>
 
-                <p className="text-xs">{error.message}</p>
+                <p className="text-xs">
+                  {error.message}
+                </p>
               </div>
             </div>
 
@@ -129,13 +170,19 @@ export function DashboardContent() {
               disabled={isFetching}
             >
               <RefreshCw className="size-4" />
+
               Retry
             </Button>
           </div>
         )}
 
+        <RecognitionPanel />
+
         {summary.data || summary.isPending ? (
-          <SummaryCards data={summary.data} isLoading={summary.isPending} />
+          <SummaryCards
+            data={summary.data}
+            isLoading={summary.isPending}
+          />
         ) : (
           <div className="rounded-lg border bg-background p-6 text-sm text-muted-foreground">
             Parking summary unavailable.
@@ -145,16 +192,20 @@ export function DashboardContent() {
         <section className="space-y-5 rounded-xl border bg-card p-4 md:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-semibold">Parking Records</h3>
+              <h3 className="text-lg font-semibold">
+                Parking Records
+              </h3>
 
               <p className="mt-1 text-sm text-muted-foreground">
                 Vehicle entry and exit history
               </p>
             </div>
 
-            {(sessions.isFetching || isSearching) && (
+            {(sessions.isFetching ||
+              isSearching) && (
               <span className="flex items-center gap-2 text-xs text-muted-foreground">
                 <RefreshCw className="size-3 animate-spin" />
+
                 Updating...
               </span>
             )}
@@ -183,7 +234,10 @@ export function DashboardContent() {
                   page={sessions.data.page}
                   pageSize={PAGE_SIZE}
                   total={sessions.data.total}
-                  isFetching={sessions.isFetching || isSearching}
+                  isFetching={
+                    sessions.isFetching ||
+                    isSearching
+                  }
                   onPageChange={setPage}
                 />
               )}
@@ -196,13 +250,18 @@ export function DashboardContent() {
 
           <div className="flex flex-wrap gap-3">
             {realtime.lastEventAt && (
-              <span>Last event: {formatTime(realtime.lastEventAt)}</span>
+              <span>
+                Last event:{" "}
+                {formatTime(realtime.lastEventAt)}
+              </span>
             )}
 
             <span>Asia/Bangkok (UTC+7)</span>
 
             <span>
-              {realtime.isConnected ? "Real-time updates" : "Polling every 30s"}
+              {realtime.isConnected
+                ? "Real-time updates"
+                : "Polling every 30s"}
             </span>
           </div>
         </footer>
