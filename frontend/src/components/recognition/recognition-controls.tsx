@@ -81,7 +81,7 @@ export function RecognitionControls({
 
         <p className="mt-1 text-xs text-muted-foreground">
           Configure how the recognition engine
-          processes the selected video.
+          processes the selected source.
         </p>
       </div>
 

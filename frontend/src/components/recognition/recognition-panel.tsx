@@ -34,6 +34,7 @@ import {
 import {
   isRecognitionActive,
   type RecognitionDirection,
+  type RecognitionSourceType,
 } from "@/types/recognition";
 
 import { VideoSelector } from "./video-selector";
@@ -45,8 +46,16 @@ import { RecognitionVisualization } from "./recognition-visualization";
 
 const SUPPORTED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv"];
 
+const CAMERA_INDEXES = ["0", "1", "2", "3"];
+
 export function RecognitionPanel() {
   const [selectedFilename, setSelectedFilename] = useState("");
+
+  const [sourceType, setSourceType] =
+    useState<RecognitionSourceType | null>(null);
+
+  const [cameraIndex, setCameraIndex] =
+    useState<string | null>(null);
 
   const [direction, setDirection] = useState<RecognitionDirection>("entry");
 
@@ -94,9 +103,26 @@ export function RecognitionPanel() {
   const statusUnavailable =
     recognition.isPending || recognition.isError || !session;
 
-  const activeVideo = isActive
-    ? items.find((video) => video.filename === session?.source)
-    : undefined;
+  const displayedSourceType: RecognitionSourceType =
+    isActive
+      ? (session?.source_type ?? sourceType ?? "video")
+      : (sourceType ?? session?.source_type ?? "video");
+
+  const sessionCameraIndex =
+    session?.source_type === "webcam" &&
+    session.source !== null &&
+    CAMERA_INDEXES.includes(session.source)
+      ? session.source
+      : null;
+
+  const displayedCameraIndex = isActive
+    ? (sessionCameraIndex ?? cameraIndex ?? "0")
+    : (cameraIndex ?? sessionCameraIndex ?? "0");
+
+  const activeVideo =
+    isActive && session?.source_type === "video"
+      ? items.find((video) => video.filename === session.source)
+      : undefined;
 
   const selectedVideo = isActive
     ? activeVideo
@@ -109,10 +135,12 @@ export function RecognitionPanel() {
   const settingsDisabled = isActive || isMutating || statusUnavailable;
 
   const canStart =
-    Boolean(selectedVideo) &&
     !settingsDisabled &&
-    !videos.isError &&
-    !videos.isPending;
+    (displayedSourceType === "webcam"
+      ? CAMERA_INDEXES.includes(displayedCameraIndex)
+      : Boolean(selectedVideo) &&
+        !videos.isError &&
+        !videos.isPending);
 
   const canStop =
     !statusUnavailable &&
@@ -131,6 +159,29 @@ export function RecognitionPanel() {
     : frameInterval;
 
   const displayedPublish = isActive ? (session?.publish ?? publish) : publish;
+
+  function handleSourceTypeChange(
+    nextSource: RecognitionSourceType,
+  ) {
+    if (settingsDisabled) {
+      return;
+    }
+
+    setSourceType(nextSource);
+    setFeedback(null);
+  }
+
+  function handleCameraChange(index: string) {
+    if (
+      settingsDisabled ||
+      !CAMERA_INDEXES.includes(index)
+    ) {
+      return;
+    }
+
+    setCameraIndex(index);
+    setFeedback(null);
+  }
 
   // Video handlers
 
@@ -228,7 +279,12 @@ export function RecognitionPanel() {
   // Recognition handlers
 
   async function handleStart() {
-    if (!canStart || !selectedVideo) {
+    const source =
+      displayedSourceType === "webcam"
+        ? displayedCameraIndex
+        : currentFilename;
+
+    if (!canStart || !source) {
       return;
     }
 
@@ -246,14 +302,20 @@ export function RecognitionPanel() {
 
     try {
       const response = await startRecognition.mutateAsync({
-        source_type: "video",
-        source: selectedVideo.filename,
+        source_type: displayedSourceType,
+        source,
         direction,
         frame_interval: frameInterval,
         publish,
       });
 
-      setSelectedFilename(selectedVideo.filename);
+      setSourceType(displayedSourceType);
+
+      if (displayedSourceType === "video") {
+        setSelectedFilename(source);
+      } else {
+        setCameraIndex(source);
+      }
 
       setFeedback({
         type: "success",
@@ -332,41 +394,66 @@ export function RecognitionPanel() {
         {/* Source type */}
 
         <div className="space-y-2">
-          <p className="text-sm font-medium">Source type</p>
+          <p className="text-sm font-medium">
+            Source type
+          </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-primary/40 bg-primary/5 p-4">
+            <button
+              type="button"
+              aria-pressed={displayedSourceType === "video"}
+              disabled={settingsDisabled}
+              onClick={() => handleSourceTypeChange("video")}
+              className={`rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed ${
+                displayedSourceType === "video"
+                  ? "border-primary/40 bg-primary/5"
+                  : "hover:bg-muted/50"
+              }`}
+            >
               <div className="flex items-center gap-2">
                 <FileVideo className="size-5" />
 
-                <span className="font-medium">Video File</span>
+                <span className="font-medium">
+                  Video File
+                </span>
 
-                <CheckCircle2 className="ml-auto size-4 text-primary" />
+                {displayedSourceType === "video" && (
+                  <CheckCircle2 className="ml-auto size-4 text-primary" />
+                )}
               </div>
 
               <p className="mt-2 text-xs text-muted-foreground">
                 Process uploaded video files
               </p>
-            </div>
+            </button>
 
-            <div
-              aria-disabled="true"
-              className="rounded-xl border bg-muted/30 p-4 opacity-60"
+            <button
+              type="button"
+              aria-pressed={displayedSourceType === "webcam"}
+              disabled={settingsDisabled}
+              onClick={() => handleSourceTypeChange("webcam")}
+              className={`rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed ${
+                displayedSourceType === "webcam"
+                  ? "border-primary/40 bg-primary/5"
+                  : "hover:bg-muted/50"
+              }`}
             >
               <div className="flex items-center gap-2">
                 <Webcam className="size-5" />
 
-                <span className="font-medium">Webcam</span>
+                <span className="font-medium">
+                  Webcam
+                </span>
 
-                <Badge variant="outline" className="ml-auto">
-                  Coming soon
-                </Badge>
+                {displayedSourceType === "webcam" && (
+                  <CheckCircle2 className="ml-auto size-4 text-primary" />
+                )}
               </div>
 
               <p className="mt-2 text-xs text-muted-foreground">
                 Process live camera input
               </p>
-            </div>
+            </button>
           </div>
         </div>
 
@@ -390,99 +477,168 @@ export function RecognitionPanel() {
           </div>
         )}
 
-        {/* Video selection */}
+        {displayedSourceType === "video" ? (
+          <>
+            {/* Video selection */}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-          <VideoSelector
-            videos={items}
-            value={currentFilename}
-            onValueChange={handleSelect}
-            disabled={isActive || isMutating}
-            isLoading={videos.isPending}
-          />
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <VideoSelector
+                videos={items}
+                value={currentFilename}
+                onValueChange={handleSelect}
+                disabled={isActive || isMutating}
+                isLoading={videos.isPending}
+              />
 
-          <VideoUploadButton
-            onUpload={handleUpload}
-            isUploading={uploadVideo.isPending}
-            disabled={isActive || deleteVideo.isPending || isControlMutating}
-          />
+              <VideoUploadButton
+                onUpload={handleUpload}
+                isUploading={uploadVideo.isPending}
+                disabled={isActive || deleteVideo.isPending || isControlMutating}
+              />
 
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="h-10 w-full sm:w-10"
-            disabled={videos.isFetching || isMutating}
-            onClick={() => void videos.refetch()}
-            aria-label="Refresh videos"
-          >
-            <RefreshCw className="size-4" />
-          </Button>
-        </div>
-
-        {/* Video list error */}
-
-        {videos.isError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm text-destructive"
-          >
-            <div className="flex items-center gap-2">
-              <AlertCircle className="size-4 shrink-0" />
-
-              <span>{videos.error.message}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-10 w-full sm:w-10"
+                disabled={videos.isFetching || isMutating}
+                onClick={() => void videos.refetch()}
+                aria-label="Refresh videos"
+              >
+                <RefreshCw className="size-4" />
+              </Button>
             </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={videos.isFetching}
-              onClick={() => void videos.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        )}
+            {/* Video list error */}
 
-        {/* Selected video details */}
+            {videos.isError && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/30 p-4 text-sm text-destructive"
+              >
+                <div className="flex items-center gap-2">
+                  <AlertCircle className="size-4 shrink-0" />
 
-        {videos.isPending ? (
-          <div className="flex min-h-32 items-center justify-center gap-2 rounded-xl border text-sm text-muted-foreground">
-            <LoaderCircle className="size-4 animate-spin" />
-            Loading video sources...
-          </div>
-        ) : selectedVideo ? (
-          <VideoDetails
-            video={selectedVideo}
-            onDelete={handleDelete}
-            isDeleting={deleteVideo.isPending}
-            deleteDisabled={
-              isActive || isMutating || statusUnavailable || videos.isError
-            }
-            isActiveSource={isActiveSource}
-          />
-        ) : isActive ? (
-          <div className="rounded-xl border p-4 text-sm text-muted-foreground">
-            Active source: {session?.source}
-            <p className="mt-1 text-xs">
-              Video details are unavailable. Recognition can still be stopped.
-            </p>
-          </div>
-        ) : !videos.isError ? (
-          <div className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center">
-            <FileVideo className="size-8 text-muted-foreground" />
+                  <span>{videos.error.message}</span>
+                </div>
 
-            <p className="font-medium">No videos available</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={videos.isFetching}
+                  onClick={() => void videos.refetch()}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+
+            {/* Selected video details */}
+
+            {videos.isPending ? (
+              <div className="flex min-h-32 items-center justify-center gap-2 rounded-xl border text-sm text-muted-foreground">
+                <LoaderCircle className="size-4 animate-spin" />
+                Loading video sources...
+              </div>
+            ) : selectedVideo ? (
+              <VideoDetails
+                video={selectedVideo}
+                onDelete={handleDelete}
+                isDeleting={deleteVideo.isPending}
+                deleteDisabled={
+                  isActive || isMutating || statusUnavailable || videos.isError
+                }
+                isActiveSource={isActiveSource}
+              />
+            ) : isActive ? (
+              <div className="rounded-xl border p-4 text-sm text-muted-foreground">
+                Active source: {session?.source}
+                <p className="mt-1 text-xs">
+                  Video details are unavailable. Recognition can still be stopped.
+                </p>
+              </div>
+            ) : !videos.isError ? (
+              <div className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-xl border border-dashed p-6 text-center">
+                <FileVideo className="size-8 text-muted-foreground" />
+
+                <p className="font-medium">No videos available</p>
+
+                <p className="text-xs text-muted-foreground">
+                  Upload a video to get started.
+                </p>
+              </div>
+            ) : null}
 
             <p className="text-xs text-muted-foreground">
-              Upload a video to get started.
+              Supported formats: MP4, AVI, MOV and MKV.
             </p>
-          </div>
-        ) : null}
+          </>
+        ) : (
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label
+                htmlFor="camera-device"
+                className="text-sm font-medium"
+              >
+                Camera device
+              </label>
 
-        <p className="text-xs text-muted-foreground">
-          Supported formats: MP4, AVI, MOV and MKV.
-        </p>
+              <select
+                id="camera-device"
+                value={displayedCameraIndex}
+                disabled={settingsDisabled}
+                onChange={(event) =>
+                  handleCameraChange(event.target.value)
+                }
+                className="h-10 w-full rounded-md border bg-background px-3 text-sm disabled:opacity-50"
+              >
+                {CAMERA_INDEXES.map((index) => (
+                  <option
+                    key={index}
+                    value={index}
+                  >
+                    {index === "0"
+                      ? "Camera 0 — Default camera"
+                      : `Camera ${index}`}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-xl border bg-muted/30 p-4">
+              <div className="flex size-12 shrink-0 items-center justify-center rounded-lg border bg-background">
+                <Webcam className="size-6" />
+              </div>
+
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="font-medium">
+                    Live Camera {displayedCameraIndex}
+                  </p>
+
+                  <Badge variant="outline">
+                    {isActive
+                      ? (session?.status ?? "Active")
+                      : "Selected"}
+                  </Badge>
+                </div>
+
+                <p className="text-xs text-muted-foreground">
+                  Uses a camera connected to the backend
+                  machine. The live preview will appear
+                  when recognition starts.
+                </p>
+
+                {!isActive && (
+                  <p className="text-xs text-muted-foreground">
+                    Ensure the camera is available and
+                    camera permissions are enabled.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Recognition settings and controls */}
 
