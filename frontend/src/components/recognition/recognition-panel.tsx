@@ -41,7 +41,7 @@ import { VideoUploadButton } from "./video-upload-button";
 import { VideoDetails } from "./video-details";
 import { RecognitionControls } from "./recognition-controls";
 import { RecognitionMetrics } from "./recognition-metrics";
-import { LiveVideoPreview } from "./live-video-preview";
+import { RecognitionVisualization } from "./recognition-visualization";
 
 const SUPPORTED_EXTENSIONS = [".mp4", ".avi", ".mov", ".mkv"];
 
@@ -544,7 +544,7 @@ export function RecognitionPanel() {
 
         {/* Live video preview */}
 
-        <LiveVideoPreview
+        <RecognitionVisualization
           session={session}
           statusUnavailable={statusUnavailable}
         />
