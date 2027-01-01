@@ -1,5 +1,6 @@
 
 from pathlib import Path
+from sys import platform
 from time import perf_counter
 from threading import Event, Lock
 from collections.abc import Callable
@@ -105,7 +106,18 @@ class RecognitionRunner:
                 else source
             )
 
-            cap = cv2.VideoCapture(video_source)
+            is_webcam = isinstance(video_source, int)
+
+            if is_webcam and platform == "darwin":
+
+                cap = cv2.VideoCapture(
+                    video_source,
+                    cv2.CAP_AVFOUNDATION
+                )
+
+            else:
+
+                cap = cv2.VideoCapture(video_source)
 
             if not cap.isOpened():
 
@@ -122,6 +134,16 @@ class RecognitionRunner:
                 success, frame = cap.read()
 
                 if not success:
+
+                    if (
+                        is_webcam
+                        and not self._stop_event.is_set()
+                    ):
+
+                        raise RuntimeError(
+                            "Unable to read webcam frame"
+                        )
+
                     break
 
                 if self._stop_event.is_set():

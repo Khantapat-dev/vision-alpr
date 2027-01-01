@@ -366,7 +366,7 @@ class RecognitionManager:
     def _run_worker(
         self,
         request: RecognitionStartRequest,
-        source_path: Path,
+        source_path: Path | int,
         session_id: UUID
     ) -> None:
 

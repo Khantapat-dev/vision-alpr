@@ -24,14 +24,26 @@ class RecognitionSourceError(ValueError):
 
 def resolve_recognition_source(
     request: RecognitionStartRequest
-) -> Path:
+) -> Path | int:
 
-    # 1. Validate source type
+    # 1. Resolve local webcam
+
+    if request.source_type == RecognitionSourceType.WEBCAM:
+
+        if request.source not in {"0", "1", "2", "3"}:
+
+            raise RecognitionSourceError(
+                "Camera index must be between 0 and 3"
+            )
+
+        return int(request.source)
+
+    # 2. Validate video source type
 
     if request.source_type != RecognitionSourceType.VIDEO:
 
         raise RecognitionSourceError(
-            "Only video sources are currently supported"
+            "Unsupported recognition source type"
         )
 
     # 2. Validate filename
